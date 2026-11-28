@@ -9,7 +9,9 @@ qemu模拟的计算机的启动过程：将必要文件加载到内存之后，P
 ### 生成hvisor的可执行文件
 
 ```
-rust-objcopy --binary-architecture=aarch64 target/aarch64-unknown-none/debug/hvisor --strip-all -O binary target/aarch64-unknown-none/debug/hvisor.bin.tmp
+# llvm-objcopy 由 rust-toolchain.toml 的 llvm-tools-preview 提供
+LLVM_BIN="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin"
+"$LLVM_BIN/llvm-objcopy" target/aarch64-unknown-none/debug/hvisor --strip-all -O binary target/aarch64-unknown-none/debug/hvisor.bin.tmp
 ```
 
 将hvisor的可执行文件转为逻辑二进制，保存为 `hvisor.bin.tmp`。

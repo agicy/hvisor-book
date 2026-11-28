@@ -414,7 +414,6 @@ TFTP_DIR="/srv/tftp"
 
 git clone git@github.com:syswonder/hvisor.git
 cd hvisor
-cargo install cargo-binutils
 
 make BID=aarch64/sysoul-x3300
 cp target/aarch64-unknown-none/debug/hvisor.bin "${TFTP_DIR}"

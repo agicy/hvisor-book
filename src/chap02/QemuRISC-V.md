@@ -1,193 +1,283 @@
-# 在 Qemu 上运行 hvisor
+# QEMU RISC-V 快速上手
 
-我们建议在 Ubuntu 上进行实践，以下示例均基于 Ubuntu 发行版。
+本文在 QEMU `riscv64/qemu-aia` 上运行 `hvisor`，启动 Zone 0（管理 Linux）与 Zone 1（非根 Linux），Zone 1 使用独立的第二块盘与 VirtIO 控制台。
 
-若你的操作系统为 Windows，你可以使用 WSL 或者 VMware/VirtualBox 虚拟机。 
+![双盘的归属与可见性](./img/qemu-dual-disk-blk.svg)
 
-## 一、安装 Qemu
-若你已经拥有合适的 Qemu 可以使用，你可以跳过这一步。
+## 一、环境准备
 
-我们建议使用源码编译的 Qemu，这样可以更加灵活地进行版本控制以及修改 Qemu 源码等等。
+### 1. 获取源码
 
-这里以 Qemu v9.0.2 为例，你也可以选择最新的版本：
-```bash
-# 安装依赖
-sudo apt-get install git libglib2.0-dev libfdt-dev libpixman-1-dev zlib1g-dev ninja-build
-# 获取 Qemu 源码
-wget https://download.qemu.org/qemu-9.0.2.tar.xz
-# 解压
-tar xvJf qemu-9.0.2.tar.xz
-# 进入源码目录
-cd qemu-9.0.2
-# 配置 riscv target
-./configure --target-list=riscv64-softmmu,riscv64-linux-user 
-# 编译 qemu
-make -j$(nproc)
-# 测试是否安装成功
-./build/qemu-system-riscv64 --version
-```
-你可以选择将它安装到环境变量，这样你可以使用 qemu-system-riscv64，而无需显式标明路径。
-
-一种常见的方式是将其安装到 /opt/riscv, 并配置环境变量指向它。
-
-
-## 二、安装 riscv 交叉编译器
-我们需要用 riscv 交叉编译器来将 Linux 与 OpenSBI 编译成二进制文件，这里选择 https://github.com/riscv-collab/riscv-gnu-toolchain 。
-
-建议从 [Github Release](https://github.com/riscv-collab/riscv-gnu-toolchain/releases) 处下载编译好的交叉编译器，这里推荐下载 riscv64-glibc-ubuntu-xxxx-gcc、riscv64-elf-ubuntu-xxxx-gcc 两个压缩包。
-
-一种常见的方式是将其安装到 /opt/riscv, 并配置环境变量指向它。
-
-> 注意：这里不推荐使用源码编译，因为你可能会遇到各种各样的问题。
-
-## 三、编译 Linux
-如果你要运行 qemu-aia platform，请选择 linux v6.10 及以上版本，低版本的 linux 中不含 aia 的驱动，会导致 linux 无法正常工作。
-
-这里以 linux v6.10 为例：
+先把路径统一成变量，下文所有命令可直接复制：
 
 ```bash
-git clone https://github.com/torvalds/linux -b v6.10 --depth=1
-cd linux
-git checkout v6.10
-make ARCH=riscv CROSS_COMPILE=riscv64-unknown-linux-gnu- defconfig
-make ARCH=riscv CROSS_COMPILE=riscv64-unknown-linux-gnu- -j$(nproc)
-```
-
-## 四、制作 ubuntu 根文件系统
-ubuntu 根文件系统包含 apt，可以在后续按需下载需要的软件包，相较于 busybox、buildroot 而言，功能会更加丰富。
-
-这里给出两种方式：
-
-### 1. 使用自动构建 Ubuntu 根文件系统脚本
-参考 https://github.com/LubanCat/ubuntu 。
-
-
-### 2. 自制 ubuntu-base 根文件系统
-
-```bash
-wget http://cdimage.ubuntu.com/ubuntu-base/releases/20.04/release/ubuntu-base-20.04.2-base-riscv64.tar.gz
-mkdir rootfs
-dd if=/dev/zero of=riscv_rootfs.img bs=1M count=1024 oflag=direct
-mkfs.ext4 riscv_rootfs.img
-sudo mount -t ext4 riscv_rootfs.img rootfs/
-sudo tar -xzf ubuntu-base-20.04.2-base-riscv64.tar.gz -C rootfs/
-
-sudo cp /path-to-qemu/build/qemu-system-riscv64 rootfs/usr/bin/
-sudo cp /etc/resolv.conf rootfs/etc/resolv.conf
-sudo mount -t proc /proc rootfs/proc
-sudo mount -t sysfs /sys rootfs/sys
-sudo mount -o bind /dev rootfs/dev
-sudo mount -o bind /dev/pts rootfs/dev/pts
-sudo chroot rootfs 
-
-# chroot 进入 rootfs 后，安装必要的软件包：
-apt-get update
-apt-get install git sudo vim bash-completion kmod net-tools iputils-ping resolvconf ntpdate
-exit
-
-sudo umount rootfs/proc
-sudo umount rootfs/sys
-sudo umount rootfs/dev/pts
-sudo umount rootfs/dev
-sudo umount rootfs
-```
-
-## 五、Rust 环境配置
-
-请参考 [Rust 语言圣经](https://course.rs/first-try/intro.html)。
-
-## 六、编译运行 hvisor
-
-### 1. 准备 hvisor 源码和必要文件
-
-将 [hvisor 代码仓库](https://github.com/syswonder/hvisor) 克隆到本地。
-
-```bash
+export WS="$HOME/hvisor-quickstart"
+mkdir -p "$WS" && cd "$WS"
 git clone https://github.com/syswonder/hvisor.git
+git -C "$WS/hvisor" submodule update --init --recursive
 ```
 
-在 hvisor/platform/riscv64/{BOARD}/image 文件夹下添加 Linux Image、根文件系统等等。
+### 2. 准备工具链（二选一）
 
-BOARD 为 qemu-plic, 如果要在 qemu-aia 平台上执行，则将 BOARD 为 qemu-aia。
-
-将之前编译好的根文件系统、Linux 内核镜像分别放在 virtdisk、kernel 目录下，并分别重命名为 rootfs1.ext4、Image，它们在 Makefile 中指定了，你也可以修改 Makefile 中的内容。
-
-### 2. 编译设备树
+**方式 A：本地构建开发容器（推荐）**。环境完全由仓库里的 `docker/Dockerfile` 决定，构建一次后长期复用，不需要任何预发布镜像。
 
 ```bash
-# 编译设备树
-make BID=riscv64/{BOARD} dtb
+cd "$WS/hvisor"
+# 国内网络用下面的镜像参数；国际网络去掉四行 --build-arg 即可
+docker build -t hvisor-dev -f docker/Dockerfile \
+    --build-arg BASE_IMAGE=docker.1ms.run/library/ubuntu:26.04 \
+    --build-arg RUSTUP_INIT_URL=https://rsproxy.cn/rustup-init.sh \
+    --build-arg RUSTUP_DIST_SERVER=https://rsproxy.cn \
+    --build-arg RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup \
+    .
+./tools/dev.sh bash          # 进入容器
+
+# 进入容器后设置工作区，后面的命令都在容器里执行
+export WS=/ws
 ```
-### 3. 编译并运行 hvisor
 
-在 hvisor 目录下，根据需要执行下列命令：
-```bash
-# 对于 qemu-plic board 执行
-make run ARCH=riscv64 BOARD=qemu-plic
-
-# 对于 qemu-aia board 执行
-make run ARCH=riscv64 BOARD=qemu-aia
-```
-
-注意: Makefile 中的启动命令中包含了 -S 参数，可以看做 Qemu 虚拟机启动时的一个断点，需要 Qemu 收到 continue 才可以继续执行，这时可以方便地查看 /dev/pts/xxx, 可以把它看做是 Qemu 提供的 virtio-console 暴露给 Host 使用的虚拟串口设备。
-
-你可以看到类似以下内容：
-```
-char device redirected to /dev/pts/4 (label serial3)
-```
-然后，同时按下 ctrl+a, 随后输入 c，回车，即可继续执行，随后会打印 OpenSBI + Hvisor + Linux 的输出信息。
-
-为了使用上述的虚拟串口，你需要新建一个终端，然后可以通过如下命令连接它：
+**方式 B：本机安装（Ubuntu 26.04 / Debian 13）**。RISC-V 默认使用 `-cpu rva23s64`，需要 **QEMU >= 10.1**，26.04 的 `qemu-system-hwe` 是 10.2.x。
 
 ```bash
-screen /dev/pts/xxx
+sudo apt update
+sudo apt install -y qemu-system-hwe qemu-utils-hwe \
+    git build-essential flex bison bc libssl-dev libelf-dev \
+    python3 python3-venv device-tree-compiler \
+    gcc-riscv64-linux-gnu e2fsprogs tio
+curl https://sh.rustup.rs -sSf | sh -s -- -y
+source "$HOME/.cargo/env"
 ```
 
-注意：Qemu 只提供一个物理串口，当启动两个 zone 并且两个 zone 各自占用一个串口时，就需要使用到该虚拟串口设备。
+> Ubuntu 22.04 / 24.04 的官方 backports 只到 QEMU 9.0，不支持 `rva23s64`，这两种系统请用方式 A 的容器。
 
-### 4. 启动 non-root linux
-注意：Non-root 使用设备有两种方式，设备直通和 virtio，其中 virtio 设备的后端在 root zone(linux)。
+### 3. 国内网络：镜像站
 
-对于 hvisor，我们提供了管理程序 hvisor-tool，具体请参考 [hvisor-tool](https://github.com/syswonder/hvisor-tool) 的 README。
+上面的构建命令已经用 `docker.1ms.run`（实测可用，`ubuntu:26.04` 实际是 26.04.1，QEMU 10.2.x）和 rsproxy 的 Rust 源。换站点时逐个试：
 
-对于 riscv 架构来说，编译 hvisor-tool 时，建议除了上述下载的交叉工具链外，另外使用 ubuntu apt 安装 riscv64-linux-gnu-gcc。
-
-例如，若要编译面向 riscv 架构的命令行工具，且 Hvisor 环境中的 Linux 镜像编译来源的源码位于 `~/linux`，则可执行：
 ```bash
-make all ARCH=riscv LOG=LOG_INFO KDIR=~/linux
+for m in docker.1ms.run docker.m.daocloud.io dockerproxy.net; do
+    docker pull "$m/library/ubuntu:26.04" >/dev/null 2>&1 \
+        && echo "可用: $m" || echo "不可用: $m"
+done
 ```
 
-请务必保证 Hvisor 中的 Root Linux 镜像是由编译 hvisor-tool 时参数选项中的 Linux 源码目录编译产生。
+> `docker.xuanyuan.me` 实测返回 403。镜像站都不通时，可先在能访问 Docker Hub 的机器上 `docker save` / `docker load` 搬运，或改用方式 B 直接在本机安装。
 
-编译完成后，将 output/hvisor.ko、output/hvisor 复制到 hvisor/platform/riscv64/{BOARD}/image/virtdisk/rootfs1.ext4 根文件系统中，你可以先将 rootfs1.ext4 挂载后进行拷贝。
+容器内 `cargo build` 拉 crates 慢的话，配置 sparse 源：
 
-再将 zone1 的内核镜像（如果是与 zone0 相同的 Linux 内核，则复制一份 {BOARD}/image/kernel/Image 即可）、设备树（{BOARD}/image/dts/linux2.dtb）、配置文件（{BOARD}/configs/zone1-linux.json等）拷贝到 rootfs1.ext4 根文件系统中，你可以将它们重命名为 Image、linux2.dtb、linux2.json 等(与 .json 里面的文件名匹配即可)。
-
-除此之外，还需要为 Zone1 linux 制作一个根文件系统。可以将 {BOARD}/image/virtdisk 中的 rootfs1.ext4 复制一份，也可以重新制作根文件系统（最好改小镜像大小），并改名为 riscv_rootfs2.img（和 .json 里面的文件名匹配即可）。之后将 riscv_rootfs2.img 放入 rootfs1.ext4 根文件系统中。
-
-对于 BOARD=qemu-plic，启动 root linux 后，你可以按照如下方式启动 non-root linux：
 ```bash
+mkdir -p ~/.cargo
+cat > ~/.cargo/config.toml <<'EOF'
+[source.crates-io]
+replace-with = "rsproxy-sparse"
+
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+EOF
+```
+
+## 二、编译内核与 hvisor
+
+```bash
+cd "$WS"
+git clone https://github.com/syswonder/hvisor.git
+git -C "$WS/hvisor" submodule update --init --recursive
+
+git clone --depth=1 -b v6.18.65 https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+cd "$WS/linux"
+make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- defconfig
+
+# 没有 initramfs，VirtIO 驱动必须内建（=y）才能挂载根文件系统；
+# CONFIG_TUN 用于在 Zone 0 里创建 virtio-net 后端的 tap 设备
+./scripts/config --enable CONFIG_VIRTIO_PCI --enable CONFIG_VIRTIO_MMIO \
+    --enable CONFIG_VIRTIO_BLK --enable CONFIG_VIRTIO_NET --enable CONFIG_VIRTIO_CONSOLE \
+    --enable CONFIG_TUN
+make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- olddefconfig
+
+make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- Image modules_prepare -j"$(nproc)"
+```
+
+```bash
+cd "$WS/hvisor"
+export BOARD=qemu-aia
+make BID=riscv64/${BOARD} dtb
+make -C hvisor-tool/driver ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- KDIR="$WS/linux"
+make -C hvisor-tool/tools ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- LOG=LOG_INFO
+```
+
+## 三、制作根文件系统
+
+用 `mmdebstrap` 生成一份带 `systemd` 的 Debian 13 最小根文件系统。
+
+> `ubuntu-base` 这类最小 rootfs 不含 `systemd`（没有 `/sbin/init`，也没有 `/lib/systemd/`），直接当根会以 `No working init found` 启动失败。
+
+```bash
+cd "$WS"
+sudo apt install -y mmdebstrap debian-archive-keyring
+
+# 国际网络可去掉最后的镜像站参数，默认走 deb.debian.org
+sudo mmdebstrap --architectures=riscv64 --variant=minbase \
+    --include="systemd-sysv,udev,kmod,dbus,iproute2,iputils-ping,procps,tio,busybox-static" \
+    trixie rootfs https://mirrors.tuna.tsinghua.edu.cn/debian
+```
+
+`systemd` 会根据内核命令行的 `console=` 自动生成对应的 getty，但默认会停在 `login:` 等你输入用户名和密码。写两个自动登录的 drop-in：
+
+```bash
+for tty in ttyS0 hvc0; do
+  sudo mkdir -p "rootfs/etc/systemd/system/serial-getty@${tty}.service.d"
+  sudo tee "rootfs/etc/systemd/system/serial-getty@${tty}.service.d/autologin.conf" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+EOF
+done
+
+# root 默认锁定，清空密码
+sudo sed -i 's/^root:[^:]*:/root::/' rootfs/etc/shadow
+```
+
+> `ttyS0` 给 Zone 0，`hvc0` 给 Zone 1 的 VirtIO 控制台；两个 Zone 共用同一个镜像。
+
+把 Zone 1 的启动资产放进 `/root`，然后用 `mke2fs -d` 直接打包成 ext4（无需 `mount`）：
+
+```bash
+sudo mkdir -p rootfs/root
+sudo cp linux/arch/riscv/boot/Image \
+        hvisor/platform/riscv64/${BOARD}/image/dts/zone1-linux.dtb \
+        hvisor/platform/riscv64/${BOARD}/configs/zone1-linux-virtio.json \
+        hvisor/platform/riscv64/${BOARD}/configs/virtio-backend.json \
+        rootfs/root/
+
+# rootfs 里的文件属主是 root，mke2fs -d 要用 sudo 才能读全；
+# 生成后把镜像交还给当前用户，后续 debugfs / make run 都不再需要 sudo
+sudo mke2fs -t ext4 -d rootfs -L zone0_root -F rootfs1.ext4 512M
+sudo mke2fs -t ext4 -d rootfs -L zone1_root -F rootfs2.ext4 384M
+sudo chown "$(id -u):$(id -g)" rootfs1.ext4 rootfs2.ext4
+```
+
+## 四、用 debugfs 放入 `hvisor.ko` 与 `hvisor`
+
+`debugfs -w` 在用户态直接读写 ext4 镜像，**镜像不能被 QEMU 同时占用**：
+
+```bash
+cd "$WS"
+debugfs -w rootfs1.ext4 -R "write hvisor/hvisor-tool/driver/hvisor.ko /root/hvisor.ko"
+debugfs -w rootfs1.ext4 -R "write hvisor/hvisor-tool/tools/hvisor /root/hvisor"
+debugfs -w rootfs1.ext4 -R "sif /root/hvisor mode 0100755"
+```
+
+常用子命令：`ls -l /root` 查看、`rm /root/x` 删除、`write 本地文件 镜像内路径` 写入、`sif 路径 mode 0100755` 改权限。
+
+## 五、运行
+
+```bash
+cd "$WS/hvisor"
+mkdir -p platform/riscv64/${BOARD}/image/kernel \
+         platform/riscv64/${BOARD}/image/virtdisk
+cp "$WS/linux/arch/riscv/boot/Image" platform/riscv64/${BOARD}/image/kernel/
+cp "$WS/rootfs1.ext4" "$WS/rootfs2.ext4" platform/riscv64/${BOARD}/image/virtdisk/
+
+make BID=riscv64/${BOARD} LOG=info run
+```
+
+> `rootfs2.ext4` 必须一起放进来：默认配置把它接成 Zone 0 的 `/dev/vdb`，作为 `virtio` 后端的块设备。缺了这个文件，`hvisor virtio add` 会报找不到 `/dev/vdb`。
+
+> `qemu-plic` 保留了 `-S` 调试暂停参数：启动后按 `Ctrl+a` 松开再按 `c`，输入 `c` 回车继续引导。
+
+进入 Zone 0（`root` 自动登录）后执行：
+
+```bash
+cd /root
 insmod hvisor.ko
-rm nohup.out
-mkdir -p /dev/pts
-mount -t devpts devpts /dev/pts
-nohup ./hvisor zone start zone1-linux.json && cat nohup.out | grep "char device" && script /dev/null
+
+ip tuntap add tap0 mode tap && ip link set tap0 up
+ip addr add 192.168.100.1/24 dev tap0
+
+./hvisor virtio start > /tmp/virtio.log 2>&1 &
+until [ -S /run/hvisor-virtio.sock ]; do sleep 0.1; done
+
+./hvisor virtio add virtio-backend.json
+./hvisor zone start zone1-linux-virtio.json
+./hvisor zone list
+
+grep "char device" /tmp/virtio.log   # 守护进程为 Zone 1 分配的控制台
 ```
-对于 BOARD=qemu-aia，启动 root linux 后，你可以按照如下方式启动 non-root linux：
+
+`virtio start` 会打印控制台 `/dev/pts/N`，用 `tio /dev/pts/N` 连进 Zone 1（`Ctrl+t` 再按 `q` 返回）：
+
 ```bash
-insmod hvisor.ko
+lsblk
+ip link                                 # 确认网卡名，下面假设是 eth0
+ip addr add 192.168.100.2/24 dev eth0
+ping -c 3 192.168.100.1
+```
+
+关机与二次启动：
+
+```bash
+./hvisor zone shutdown -id 1
+./hvisor virtio add virtio-backend.json
+./hvisor zone start zone1-linux-virtio.json
+```
+
+## 可选：Zone 0 用 initramfs 加载驱动后挂载 ext4 根
+
+上面把 VirtIO 驱动编成 `=y`，内核可以直接挂 `root=/dev/vda`。如果改成 `=m`，就必须由 initramfs 在内核挂根之前加载模块，再 `switch_root` 到 ext4 根。**Zone 0 仍然使用 ext4 根文件系统。**
+
+```bash
+cd "$WS/linux"
+./scripts/config --module CONFIG_VIRTIO_PCI --module CONFIG_VIRTIO_MMIO \
+    --module CONFIG_VIRTIO_BLK --module CONFIG_VIRTIO_NET --module CONFIG_VIRTIO_CONSOLE
+make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- olddefconfig
+make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- Image modules -j"$(nproc)"
+
+# 内核版本号用 kernelrelease 取，避免写死
+KREL=$(make -s ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- kernelrelease)
+rm -rf "$WS/initramfs" && mkdir -p "$WS/initramfs"
+make ARCH=riscv CROSS_COMPILE=riscv64-linux-gnu- \
+    modules_install INSTALL_MOD_PATH="$WS/initramfs"
+depmod -b "$WS/initramfs" "$KREL"
+
+sudo apt install -y busybox-static
+sudo mkdir -p "$WS/initramfs/bin" "$WS/initramfs/mnt"
+sudo cp /bin/busybox "$WS/initramfs/bin/"
+sudo tee "$WS/initramfs/init" <<'EOF'
+#!/bin/busybox sh
+/bin/busybox --install -s /bin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-rm nohup.out
-mkdir -p /dev/pts
-mount -t devpts devpts /dev/pts
-nohup ./hvisor virtio start zone1-linux-virtio.json &
-./hvisor zone start zone1-linux.json && \
-cat nohup.out | grep "char device" && \
-script /dev/null
+mount -t devtmpfs devtmpfs /dev
+modprobe virtio_blk
+for i in $(seq 1 50); do [ -b /dev/vda ] && break; sleep 0.1; done
+mount -t ext4 -o rw /dev/vda /mnt
+exec switch_root /mnt /sbin/init
+EOF
+sudo chmod +x "$WS/initramfs/init"
+
+cd "$WS/initramfs"
+sudo find . -print0 | cpio --null -ov --format=newc | gzip -9 > "$WS/initrd.cpio.gz"
+cp "$WS/initrd.cpio.gz" "$WS/hvisor/platform/riscv64/${BOARD}/image/kernel/"
 ```
-注意：它们的区别在于配置不同，你可以修改配置，以自定义使用设备直通还是 virtio，以当前 hvisor 中的默认配置为例：
 
-- qemu-plic 采用的是直通的设备（尽管启动命令中为 virtio 设备，这里可以看做是直通，因为它由 Qemu 提供设备后端）
+`platform/riscv64/${BOARD}/platform.mk` 加一行（`0x92000000` 在 Zone 0 的 RAM `0x85000000` 起、kernel `0x90000000` 之后）：
 
-- qemu-aia 采用了 virtio，由 root linux 提供 virtio 设备后端（non-root 的 virtio 驱动会被拦截转发到 root linux 的 virtio 后端）
+```make
+zone0_initrd := $(image_dir)/kernel/initrd.cpio.gz
+QEMU_ARGS += -device loader,file="$(zone0_initrd)",addr=0x92000000,force-raw=on
+```
+
+`image/dts/zone0.dts` 的 `/chosen` 加：
+
+```dts
+linux,initrd-start = <0x0 0x92000000>;
+linux,initrd-end   = <0x0 0x94000000>;   // 预留 32 MiB
+```
+
+重新 `make BID=riscv64/${BOARD} dtb` 后正常 `make run`，验证方式同 AArch64：`lsmod | grep virtio_blk`、`findmnt /`。
+
+## 常见问题
+
+- **`hvisor virtio add` 报 MMIO 冲突**：先执行 `./hvisor zone shutdown -id 1` 回收该 Zone 的设备。
+- **启动报 `rva23s64` 不支持**：QEMU 版本低于 10.1，换用 Ubuntu 26.04 / Debian 13 或容器环境。
+- **切换到 `qemu-plic`**：`export BOARD=qemu-plic` 后重跑第三节与第五节即可，其余不变。

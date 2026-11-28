@@ -16,20 +16,19 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
 
 目前项目使用的工具链如下：
 
- - Rust nightly-2024-05-05
+ - Rust 版本以仓库根目录的 `rust-toolchain.toml` 为准
  - [rustfmt](https://crates.io/crates/rustfmt)
  - [clippy](https://crates.io/crates/clippy)
- - [cargo-binutils](https://crates.io/crates/cargo-binutils/0.3.6)
  - rust-src
  - llvm-tools-preview
- - taget: aarch64-unknown-none
+ - target: aarch64-unknown-none
 
 可以自行检查是否安装了这些工具，也可以使用以下命令安装：
 
-#### (1) 安装 toml-cli 和 cargo-binutils
+#### (1) 安装 toml-cli（仅用于解析 rust-toolchain.toml）
 
 ```bash
-cargo install toml-cli cargo-binutils
+cargo install toml-cli
 ```
 
 #### (2) 安装目标平台交叉编译工具链

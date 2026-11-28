@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="595" viewBox="0 0 1000 595" role="img" aria-labelledby="title desc" font-family="system-ui, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title id="title">同一资源在三份配置里的位置</title>
+<desc id="desc">AArch64 / QEMU GICv3 示例 · 横向读同一行，不是执行顺序</desc>
+<rect x="0" y="0" width="1000" height="595" rx="0" fill="#fff" stroke="none" stroke-width="1.5"/>
+<text x="32" y="37" fill="#1d5c8e" font-size="15" font-weight="700" text-anchor="start">02  /  HVISOR · QEMU 快速上手</text>
+<text x="32" y="84" fill="#152c41" font-size="37" font-weight="700" text-anchor="start">同一资源在三份配置里的位置</text>
+<text x="34" y="113" fill="#526477" font-size="16" font-weight="400" text-anchor="start">AArch64 / QEMU GICv3 示例 · 横向读同一行，不是执行顺序</text>
+<path d="M32 134 H968" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<rect x="32" y="158" width="936" height="377" rx="7" fill="#fff" stroke="#bdcad6" stroke-width="1.5"/>
+<rect x="33" y="159" width="934" height="69" rx="6" fill="#f4f7fa" stroke="none" stroke-width="1.5"/>
+<path d="M188 159 V535 M427 159 V535 M700 159 V535 M32 228 H968 M32 366 H968" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<text x="48" y="200" fill="#152c41" font-size="23" font-weight="700" text-anchor="start">资源</text>
+<text x="204" y="189" fill="#14675c" font-size="23" font-weight="700" text-anchor="start">Zone 1 DTB</text>
+<text x="444" y="189" fill="#1d5c8e" font-size="23" font-weight="700" text-anchor="start">Zone 1 启动 JSON</text>
+<text x="717" y="189" fill="#875021" font-size="23" font-weight="700" text-anchor="start">VirtIO 后端 JSON</text>
+<text x="204" y="213" fill="#526477" font-size="16" font-weight="400" text-anchor="start">来宾看到什么</text>
+<text x="444" y="213" fill="#526477" font-size="16" font-weight="400" text-anchor="start">hvisor 分配什么</text>
+<text x="717" y="213" fill="#526477" font-size="16" font-weight="400" text-anchor="start">后端使用什么</text>
+<text x="48" y="264" fill="#152c41" font-size="23" font-weight="700" text-anchor="start">来宾 RAM</text>
+<text x="48" y="291" fill="#526477" font-size="16" font-weight="400" text-anchor="start">同一段内存</text>
+<text x="204" y="261" fill="#526477" font-size="15" font-weight="700" text-anchor="start">来宾物理地址（IPA）</text>
+<text x="204" y="292" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">0x5000_0000</text>
+<text x="204" y="326" fill="#526477" font-size="16" font-weight="400" text-anchor="start">长度 0x3000_0000</text>
+<text x="444" y="261" fill="#526477" font-size="15" font-weight="700" text-anchor="start">HPA 与来宾 IPA</text>
+<text x="444" y="291" fill="#152c41" font-size="15" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">physical_start = 0x50000000</text>
+<text x="444" y="316" fill="#152c41" font-size="15" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">virtual_start  = 0x50000000</text>
+<text x="444" y="345" fill="#526477" font-size="16" font-weight="400" text-anchor="start">长度 0x3000_0000</text>
+<text x="717" y="270" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">zone0_ipa = 0x50000000</text>
+<text x="717" y="298" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">zonex_ipa = 0x50000000</text>
+<text x="717" y="326" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">size      = 0x30000000</text>
+<text x="48" y="407" fill="#152c41" font-size="23" font-weight="700" text-anchor="start">virtio-blk</text>
+<text x="48" y="435" fill="#526477" font-size="16" font-weight="400" text-anchor="start">MMIO 与中断</text>
+<text x="204" y="408" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">reg = 0x0a003c00</text>
+<text x="204" y="438" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">长度 0x200</text>
+<text x="204" y="472" fill="#14675c" font-size="19" font-weight="700" text-anchor="start">GIC SPI 46</text>
+<text x="444" y="408" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">type: "virtio"</text>
+<text x="444" y="438" fill="#526477" font-size="16" font-weight="400" text-anchor="start">模拟窗口覆盖该 MMIO 区间</text>
+<text x="444" y="472" fill="#1d5c8e" font-size="19" font-weight="700" text-anchor="start">interrupts 包含 78</text>
+<text x="717" y="408" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">addr = 0x0a003c00</text>
+<text x="717" y="438" fill="#152c41" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">len  = 0x200</text>
+<text x="717" y="472" fill="#875021" font-size="19" font-weight="700" text-anchor="start">irq = 78</text>
+<text x="204" y="508" fill="#526477" font-size="16" font-weight="400" text-anchor="start">GIC 全局中断号：SPI + 32，所以 DTS 的 46 与 JSON 的 78 表示同一个中断。</text>
+<text x="32" y="566" fill="#526477" font-size="16" font-weight="400" text-anchor="start">另外，Zone 1 的 cpus 不能与 board.rs 为 Zone 0 分配的 CPU 重叠。模拟 MMIO 不用 type: "io"。</text>
+</svg>

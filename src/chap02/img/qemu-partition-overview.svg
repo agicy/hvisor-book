@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="615" viewBox="0 0 1000 615" role="img" aria-labelledby="title desc" font-family="system-ui, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title id="title">QEMU 下的 Zone 分区结构</title>
+<desc id="desc">AArch64 / QEMU GICv3 示例 · CPU 分配与物理内存分开看</desc>
+<rect x="0" y="0" width="1000" height="615" rx="0" fill="#fff" stroke="none" stroke-width="1.5"/>
+<text x="32" y="37" fill="#1d5c8e" font-size="15" font-weight="700" text-anchor="start">01  /  HVISOR · QEMU 快速上手</text>
+<text x="32" y="84" fill="#152c41" font-size="37" font-weight="700" text-anchor="start">QEMU 下的 Zone 分区结构</text>
+<text x="34" y="113" fill="#526477" font-size="16" font-weight="400" text-anchor="start">AArch64 / QEMU GICv3 示例 · CPU 分配与物理内存分开看</text>
+<path d="M32 134 H968" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<rect x="32" y="157" width="936" height="279" rx="8" fill="#f4f7fa" stroke="#bdcad6" stroke-width="2"/>
+<text x="50" y="183" fill="#526477" font-size="15" font-weight="700" text-anchor="start">QEMU virt 虚拟机器</text>
+<rect x="50" y="199" width="441" height="164" rx="8" fill="#eaf3fa" stroke="#1d5c8e" stroke-width="1.5"/>
+<rect x="509" y="199" width="441" height="164" rx="8" fill="#e8f5ef" stroke="#14675c" stroke-width="1.5"/>
+<text x="68" y="231" fill="#1d5c8e" font-size="23" font-weight="700" text-anchor="start">Zone 0 · 管理 Linux</text>
+<text x="527" y="231" fill="#14675c" font-size="23" font-weight="700" text-anchor="start">Zone 1 · 非根 Linux</text>
+<text x="68" y="257" fill="#1d5c8e" font-size="15" font-weight="700" text-anchor="start">CPU 分配：0、1</text>
+<text x="527" y="257" fill="#14675c" font-size="15" font-weight="700" text-anchor="start">CPU 分配：2、3（示例）</text>
+<rect x="68" y="278" width="173" height="61" rx="8" fill="#fff" stroke="#bdcad6" stroke-width="1.5"/>
+<rect x="252" y="278" width="221" height="61" rx="8" fill="#fff" stroke="#bdcad6" stroke-width="1.5"/>
+<rect x="527" y="278" width="405" height="61" rx="8" fill="#fff" stroke="#bdcad6" stroke-width="1.5"/>
+<text x="154" y="316" fill="#152c41" font-size="18" font-weight="400" text-anchor="middle">hvisor CLI</text>
+<text x="362" y="316" fill="#152c41" font-size="18" font-weight="400" text-anchor="middle">VirtIO 后端进程</text>
+<text x="730" y="316" fill="#152c41" font-size="18" font-weight="400" text-anchor="middle">来宾 Linux 与 VirtIO 驱动</text>
+<rect x="50" y="376" width="900" height="43" rx="8" fill="#152c41" stroke="#152c41" stroke-width="1.5"/>
+<text x="500" y="404" fill="#fff" font-size="18" font-weight="700" text-anchor="middle">hvisor（EL2）：管理 CPU、内存和中断的分配</text>
+<text x="32" y="468" fill="#526477" font-size="15" font-weight="700" text-anchor="start">QEMU 物理 RAM · 地址从左到右递增，区间不按比例</text>
+<rect x="32" y="481" width="226" height="60" rx="0" fill="#f4f7fa" stroke="#bdcad6" stroke-width="1.5"/>
+<rect x="258" y="481" width="348" height="60" rx="0" fill="#e8f5ef" stroke="#14675c" stroke-width="1.5"/>
+<rect x="606" y="481" width="362" height="60" rx="0" fill="#eaf3fa" stroke="#1d5c8e" stroke-width="1.5"/>
+<text x="145" y="508" fill="#152c41" font-size="17" font-weight="400" text-anchor="middle">低地址段，含 hvisor</text>
+<text x="432" y="508" fill="#14675c" font-size="17" font-weight="700" text-anchor="middle">Zone 1 RAM · 768 MiB</text>
+<text x="787" y="508" fill="#1d5c8e" font-size="17" font-weight="700" text-anchor="middle">Zone 0 Linux 普通 RAM</text>
+<rect x="262" y="485" width="340" height="52" rx="0" fill="none" stroke="#14675c" stroke-width="1" stroke-dasharray="6 5"/>
+<path d="M32 541 v8" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<text x="32" y="568" fill="#152c41" font-size="15" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">0x4000_0000</text>
+<path d="M258 541 v8" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<text x="258" y="568" fill="#152c41" font-size="15" font-weight="400" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">0x5000_0000</text>
+<path d="M606 541 v8" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<text x="606" y="568" fill="#152c41" font-size="15" font-weight="400" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">0x8000_0000</text>
+<path d="M968 541 v8" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<text x="968" y="568" fill="#152c41" font-size="15" font-weight="400" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">0xc000_0000</text>
+<text x="32" y="594" fill="#526477" font-size="16" font-weight="400" text-anchor="start">虚线框：Zone 0 DTB 将这段 RAM 标为 reserved-memory / no-map；它不是 Zone 0 的普通内存。</text>
+</svg>

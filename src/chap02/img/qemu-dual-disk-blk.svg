@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="572" viewBox="0 0 1000 572" role="img" aria-labelledby="title desc" font-family="system-ui, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title id="title">双盘的归属与可见性</title>
+<desc id="desc">教程拟用结构 · 设备名供示意，实际按平台和设备标识确认</desc>
+<rect x="0" y="0" width="1000" height="572" rx="0" fill="#fff" stroke="none" stroke-width="1.5"/>
+<text x="32" y="37" fill="#1d5c8e" font-size="15" font-weight="700" text-anchor="start">03  /  HVISOR · QEMU 快速上手</text>
+<text x="32" y="84" fill="#152c41" font-size="37" font-weight="700" text-anchor="start">双盘的归属与可见性</text>
+<text x="34" y="113" fill="#526477" font-size="16" font-weight="400" text-anchor="start">教程拟用结构 · 设备名供示意，实际按平台和设备标识确认</text>
+<path d="M32 134 H968" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<text x="212" y="177" fill="#1d5c8e" font-size="15" font-weight="700" text-anchor="start">磁盘 A · Zone 0 根盘</text>
+<text x="597" y="177" fill="#14675c" font-size="15" font-weight="700" text-anchor="start">磁盘 B · Zone 1 根盘</text>
+<rect x="32" y="193" width="936" height="101" rx="8" fill="#f4f7fa" stroke="#bdcad6" stroke-width="1.5"/>
+<rect x="32" y="308" width="936" height="111" rx="8" fill="#eaf3fa" stroke="#1d5c8e" stroke-width="1.5"/>
+<rect x="32" y="433" width="936" height="94" rx="8" fill="#e8f5ef" stroke="#14675c" stroke-width="1.5"/>
+<text x="49" y="239" fill="#152c41" font-size="23" font-weight="700" text-anchor="start">宿主机 / QEMU</text>
+<text x="49" y="352" fill="#152c41" font-size="23" font-weight="700" text-anchor="start">Zone 0</text>
+<text x="49" y="479" fill="#152c41" font-size="23" font-weight="700" text-anchor="start">Zone 1</text>
+<path d="M378 274 V327" stroke="#1d5c8e" stroke-width="2" fill="none"/>
+<path d="M770 274 V327 M770 401 V452" stroke="#14675c" stroke-width="2" fill="none"/>
+<rect x="210" y="213" width="336" height="61" rx="8" fill="#fff" stroke="#1d5c8e" stroke-width="1.5"/>
+<rect x="596" y="213" width="348" height="61" rx="8" fill="#fff" stroke="#14675c" stroke-width="1.5"/>
+<text x="378" y="251" fill="#1d5c8e" font-size="22" font-weight="400" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">rootfs0.ext4</text>
+<text x="770" y="251" fill="#14675c" font-size="22" font-weight="400" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">rootfs1.ext4</text>
+<rect x="210" y="327" width="336" height="74" rx="8" fill="#fff" stroke="#1d5c8e" stroke-width="1.5"/>
+<rect x="596" y="327" width="348" height="74" rx="8" fill="#fff" stroke="#14675c" stroke-width="1.5"/>
+<text x="378" y="355" fill="#152c41" font-size="19" font-weight="700" text-anchor="middle">/dev/vda · 挂载到 /</text>
+<text x="770" y="355" fill="#152c41" font-size="19" font-weight="700" text-anchor="middle">/dev/vdb · 不挂载</text>
+<text x="770" y="383" fill="#526477" font-size="16" font-weight="400" text-anchor="middle">VirtIO 后端把它作为裸块设备打开</text>
+<rect x="210" y="452" width="336" height="58" rx="8" fill="none" stroke="#bdcad6" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="378" y="488" fill="#526477" font-size="18" font-weight="400" text-anchor="middle">不可见</text>
+<rect x="596" y="452" width="348" height="58" rx="8" fill="#fff" stroke="#14675c" stroke-width="1.5"/>
+<text x="770" y="488" fill="#152c41" font-size="19" font-weight="700" text-anchor="middle">虚拟 /dev/vda · 挂载到 /</text>
+<text x="32" y="553" fill="#526477" font-size="16" font-weight="400" text-anchor="start">两块盘在宿主机上是独立文件；同名的 /dev/vda 位于不同 Zone。</text>
+</svg>

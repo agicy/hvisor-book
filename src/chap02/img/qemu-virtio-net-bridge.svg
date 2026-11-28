@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="544" viewBox="0 0 1000 544" role="img" aria-labelledby="title desc" font-family="system-ui, PingFang SC, Noto Sans CJK SC, sans-serif">
+<title id="title">两个 Zone 的虚拟网络拓扑</title>
+<desc id="desc">教程拟用拓扑 · 只做两区互通，不需要外网或 NAT</desc>
+<rect x="0" y="0" width="1000" height="544" rx="0" fill="#fff" stroke="none" stroke-width="1.5"/>
+<text x="32" y="37" fill="#1d5c8e" font-size="15" font-weight="700" text-anchor="start">04  /  HVISOR · QEMU 快速上手</text>
+<text x="32" y="84" fill="#152c41" font-size="37" font-weight="700" text-anchor="start">两个 Zone 的虚拟网络拓扑</text>
+<text x="34" y="113" fill="#526477" font-size="16" font-weight="400" text-anchor="start">教程拟用拓扑 · 只做两区互通，不需要外网或 NAT</text>
+<path d="M32 134 H968" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<rect x="32" y="159" width="610" height="307" rx="8" fill="#eaf3fa" stroke="#1d5c8e" stroke-width="2"/>
+<rect x="670" y="159" width="298" height="307" rx="8" fill="#e8f5ef" stroke="#14675c" stroke-width="2"/>
+<text x="52" y="195" fill="#1d5c8e" font-size="23" font-weight="700" text-anchor="start">Zone 0 · 管理 Linux</text>
+<text x="690" y="195" fill="#14675c" font-size="23" font-weight="700" text-anchor="start">Zone 1 · 来宾 Linux</text>
+<rect x="52" y="226" width="293" height="212" rx="8" fill="#fff" stroke="#1d5c8e" stroke-width="2"/>
+<text x="70" y="260" fill="#1d5c8e" font-size="23" font-weight="700" text-anchor="start">br0 · Linux 网桥</text>
+<text x="70" y="292" fill="#1d5c8e" font-size="17" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">192.168.100.1/24</text>
+<path d="M70 308 H327" stroke="#bdcad6" stroke-width="2" fill="none"/>
+<rect x="82" y="331" width="263" height="73" rx="8" fill="#f4f7fa" stroke="#1d5c8e" stroke-width="1.5"/>
+<text x="100" y="359" fill="#1d5c8e" font-size="23" font-weight="700" text-anchor="start">tap0 · 桥端口</text>
+<text x="100" y="387" fill="#526477" font-size="16" font-weight="400" text-anchor="start">加入 br0，不单独配 IP</text>
+<rect x="403" y="331" width="206" height="73" rx="8" fill="#fff" stroke="#1d5c8e" stroke-width="1.5"/>
+<text x="506" y="360" fill="#152c41" font-size="18" font-weight="700" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">hvisor-virtio</text>
+<text x="506" y="385" fill="#526477" font-size="16" font-weight="400" text-anchor="middle">Zone 0 中的网络后端</text>
+<rect x="689" y="331" width="259" height="73" rx="8" fill="#fff" stroke="#14675c" stroke-width="1.5"/>
+<text x="818" y="359" fill="#14675c" font-size="21" font-weight="700" text-anchor="middle">virtio-net 网卡</text>
+<text x="818" y="386" fill="#152c41" font-size="17" font-weight="400" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">192.168.100.2/24</text>
+<path d="M345 367 H403" stroke="#1d5c8e" stroke-width="3" fill="none"/>
+<circle cx="345" cy="367" r="4" fill="#1d5c8e"/>
+<circle cx="403" cy="367" r="4" fill="#1d5c8e"/>
+<path d="M609 367 H689" stroke="#14675c" stroke-width="3" fill="none"/>
+<circle cx="609" cy="367" r="4" fill="#14675c"/>
+<circle cx="689" cy="367" r="4" fill="#14675c"/>
+<path d="M655 304 V352" stroke="#14675c" stroke-width="1" fill="none"/>
+<text x="655" y="292" fill="#14675c" font-size="16" font-weight="400" text-anchor="middle">hvisor 提供的 VirtIO 连接</text>
+<text x="32" y="505" fill="#526477" font-size="16" font-weight="400" text-anchor="start">实线表示连接，不表示单向流动；Zone 0 的 IP 配在 br0，不配在 tap0。</text>
+<text x="32" y="528" fill="#526477" font-size="16" font-weight="400" text-anchor="start">预配时可由 systemd-networkd 创建网桥和 TAP，并将 tap0 加入 br0。</text>
+</svg>

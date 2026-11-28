@@ -1,357 +1,315 @@
-# 在 QEMU 上运行 hvisor
+# QEMU AArch64 快速上手
 
-## 一、安装交叉编译器 aarch64-none-linux-gnu-10.3
+本文在 QEMU `aarch64/qemu-gicv3` 上运行 `hvisor`，启动 Zone 0（管理 Linux）与 Zone 1（非根 Linux），Zone 1 使用独立的第二块盘与 VirtIO 控制台。
 
-网址：[https://developer.arm.com/downloads/-/gnu-a](https://developer.arm.com/downloads/-/gnu-a)。
+![QEMU 下的 Zone 分区结构](./img/qemu-partition-overview.svg)
 
-工具选择：AArch64 GNU/Linux target（aarch64-none-linux-gnu）。
+## 一、环境准备
 
-下载链接：[https://developer.arm.com/-/media/Files/downloads/gnu-a/10.3-2021.07/binrel/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu.tar.xz?rev=1cb9c51b94f54940bdcccd791451cec3&hash=B380A59EA3DC5FDC0448CA6472BF6B512706F8EC](https://developer.arm.com/-/media/Files/downloads/gnu-a/10.3-2021.07/binrel/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu.tar.xz?rev=1cb9c51b94f54940bdcccd791451cec3&hash=B380A59EA3DC5FDC0448CA6472BF6B512706F8EC)。
+### 1. 获取源码
+
+先把路径统一成变量，下文所有命令可直接复制：
 
 ```bash
-# 下载交叉编译器并解压
-wget https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu-a/10.3-2021.07/binrel/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu.tar.xz
-tar -xvf gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu.tar.xz
-
-# 查看解压后的可执行文件
-ls gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu/bin/
+export WS="$HOME/hvisor-quickstart"
+mkdir -p "$WS" && cd "$WS"
+git clone https://github.com/syswonder/hvisor.git
+git -C "$WS/hvisor" submodule update --init --recursive
 ```
 
-安装完成，记住路径，例如 `/home/tools/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu/bin/aarch64-none-linux-gnu-`，之后都会使用这个路径。
+### 2. 准备工具链（二选一）
 
-## 二、编译安装 QEMU 9.0.1
-
-**注意，QEMU 需要从 7.2.12 换成 9.0.1，以正常使用 PCI 虚拟化。**
+**方式 A：本地构建开发容器（推荐）**。环境完全由仓库里的 `docker/Dockerfile` 决定，构建一次后长期复用，不需要任何预发布镜像。
 
 ```bash
-# 安装编译所需的依赖包
-sudo apt install autoconf automake autotools-dev curl libmpc-dev libmpfr-dev libgmp-dev \
-    gawk build-essential bison flex texinfo gperf libtool patchutils bc \
-    zlib1g-dev libexpat-dev pkg-config libglib2.0-dev libpixman-1-dev libsdl2-dev \
-    git tmux python3 python3-pip ninja-build
+cd "$WS/hvisor"
+# 国内网络用下面的镜像参数；国际网络去掉四行 --build-arg 即可
+docker build -t hvisor-dev -f docker/Dockerfile \
+    --build-arg BASE_IMAGE=docker.1ms.run/library/ubuntu:26.04 \
+    --build-arg RUSTUP_INIT_URL=https://rsproxy.cn/rustup-init.sh \
+    --build-arg RUSTUP_DIST_SERVER=https://rsproxy.cn \
+    --build-arg RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup \
+    .
+./tools/dev.sh bash          # 进入容器
 
-# 下载源码并解压
-wget https://download.qemu.org/qemu-9.0.1.tar.xz
-tar -xvf qemu-9.0.1.tar.xz
-
-cd qemu-9.0.1
-# 生成配置并编译
-./configure --enable-kvm --enable-slirp --enable-debug --target-list=aarch64-softmmu,x86_64-softmmu
-make -j$(nproc)
+# 进入容器后设置工作区，后面的命令都在容器里执行
+export WS=/ws
 ```
 
-之后编辑 `~/.bashrc` 文件，在文件的末尾加入几行：
+**方式 B：本机安装（Ubuntu 26.04 / Debian 13）**。默认源自带 QEMU 10.x 与交叉工具链。
 
 ```bash
-# 请注意，qemu-9.0.1 的父目录可以随着你的实际安装位置灵活调整。另外需要把其放在 $PATH 变量开头。
-export PATH="/path/to/qemu-9.0.1/build:$PATH"
+sudo apt update
+sudo apt install -y qemu-system-hwe qemu-utils-hwe \
+    git build-essential flex bison bc libssl-dev libelf-dev \
+    python3 python3-venv device-tree-compiler u-boot-tools \
+    gcc-aarch64-linux-gnu e2fsprogs tio
+curl https://sh.rustup.rs -sSf | sh -s -- -y
+source "$HOME/.cargo/env"
 ```
 
-随后即可在当前终端 `source ~/.bashrc` 更新系统路径，或者直接重启一个新的终端。此时可以确认 qemu 版本，如果显示为 qemu-9.0.1，则表示安装成功：
+> Ubuntu 22.04 / 24.04 本机安装：先 `sudo add-apt-repository -y ppa:canonical-server/server-backports && sudo apt update`，把 `qemu-system-hwe` 换成 `qemu-system-arm`，其余包相同。
+
+### 3. 国内网络：镜像站
+
+上面的构建命令已经用 `docker.1ms.run`（实测可用，`ubuntu:26.04` 实际是 26.04.1，QEMU 10.2.x）和 rsproxy 的 Rust 源。换站点时逐个试：
 
 ```bash
-qemu-system-aarch64 --version   # 查看版本
+for m in docker.1ms.run docker.m.daocloud.io dockerproxy.net; do
+    docker pull "$m/library/ubuntu:26.04" >/dev/null 2>&1 \
+        && echo "可用: $m" || echo "不可用: $m"
+done
 ```
 
-> 注意，上述依赖包可能不全，例如：
->
-> - 出现 `ERROR: pkg-config binary 'pkg-config' not found` 时，可以安装 `pkg-config` 包；
-> - 出现 `ERROR: glib-2.48 gthread-2.0 is required to compile QEMU` 时，可以安装 `libglib2.0-dev` 包；
-> - 出现 `ERROR: pixman >= 0.21.8 not present` 时，可以安装 `libpixman-1-dev` 包。
+> `docker.xuanyuan.me` 实测返回 403；`docker.m.daocloud.io` 的 manifest 能解析但拉取大层可能要等较久。都不通时，用 `docker run -it --rm -v "$WS:/ws" -w /ws ubuntu:26.04 bash` 先拿到一个能用的 base，再在容器里按方式 B 安装。
 
-> 若生成设置文件时遇到报错 `ERROR: Dependency "slirp" not found, tried pkgconfig`：
->
-> 下载 [https://gitlab.freedesktop.org/slirp/libslirp](https://gitlab.freedesktop.org/slirp/libslirp) 包，并按 README 安装即可。
-
-## 三、编译 Linux Kernel 5.4
-
-**注意，在最后编译 Linux Kernel 前，需修改默认生成的配置文件。需要启用 `CONFIG_BLK_DEV_RAM`，以启用 RAM 块设备支持；需要启用 `CONFIG_IPV6` 和 `CONFIG_BRIDGE`，以支持在 root linux 中创建网桥和 tap 设备。**
-
-交叉编译 Linux Kernel 5.4 生成 root linux 的镜像，用于在 hvisor 中启动 root linux。
+容器内 `cargo build` 拉 crates 慢的话，配置 sparse 源：
 
 ```bash
-# CROSS_COMPILE 路径需要根据第一步安装交叉编译器的路径进行更改
-CROSS_COMPILE_PATH="<路径>/bin"
+mkdir -p ~/.cargo
+cat > ~/.cargo/config.toml <<'EOF'
+[source.crates-io]
+replace-with = "rsproxy-sparse"
 
-# 下载 linux 5.4 源码
-git clone https://github.com/torvalds/linux -b v5.4 --depth=1
-cd linux
-git checkout v5.4
-
-# 生成默认的编译配置
-CROSS_COMPILE_PREFIX=${CROSS_COMPILE_PATH}/aarch64-none-linux-gnu-
-make ARCH=arm64 CROSS_COMPILE=${CROSS_COMPILE_PREFIX} defconfig
-
-# 启用 CONFIG_BLK_DEV_RAM，以启用 RAM 块设备支持
-./scripts/config --enable CONFIG_BLK_DEV_RAM
-# 启用 CONFIG_IPV6 和 CONFIG_BRIDGE，以支持在 root linux 中创建网桥和 tap 设备
-./scripts/config --enable CONFIG_IPV6
-./scripts/config --enable CONFIG_BRIDGE
-
-# 编译
-make ARCH=arm64 CROSS_COMPILE=${CROSS_COMPILE_PREFIX} Image -j$(nproc)
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+EOF
 ```
 
-> 如果编译 linux 时报错：
->
-> ```
-> /usr/bin/ld: scripts/dtc/dtc-parser.tab.o:(.bss+0x20): multiple definition of `yylloc'; scripts/dtc/dtc-lexer.lex.o:(.bss+0x0): first defined here
-> ```
->
-> 则修改 linux 文件夹下 `scripts/dtc/dtc-lexer.lex.c`，在 `YYLTYPE yylloc;` 前增加 `extern`。再次编译，发现会报错 `openssl/bio.h: No such file or directory`，此时执行 `sudo apt install libssl-dev`。
+## 二、编译内核与 hvisor
 
-> 编译过程中会出现：
-> ```
-> RAM block device support (BLK_DEV_RAM) [Y/n/m/?] y
->   Default number of RAM disks (BLK_DEV_RAM_COUNT) [16] (NEW)
->   Default RAM disk size (kbytes) (BLK_DEV_RAM_SIZE) [4096] (NEW)
-> ```
-> 即配置具体参数，直接回车采用默认值即可。
-
-编译完毕，内核文件位于 `arch/arm64/boot/Image`。记住整个 linux 文件夹所在的路径，例如 `/home/korwylee/lgw/hypervisor/linux`，在第七步我们还会用到这个路径。
-
-## 四、基于 Ubuntu 22.04 arm64 base 构建文件系统
-
-> 本部分的内容可以省略，直接下载该现成的磁盘镜像使用即可。[https://blog.syswonder.org/#/2024/20240415_Virtio_devices_tutorial](https://blog.syswonder.org/#/2024/20240415_Virtio_devices_tutorial)。
-
-我们使用 Ubuntu 22.04 来构建根文件系统。
-
-> **Ubuntu 20.04** 也可以，但是运行时会报 glibc 版本低的错误，可参考 [ARM64-qemu-jailhouse](https://blog.syswonder.org/#/2023/20230421_ARM64-QEMU-jailhouse) 评论区中的解决办法。
+拉取源码，并编译 Linux 6.18 LTS（Zone 0 与 Zone 1 共用同一个 `Image`，该目录同时作为 `hvisor.ko` 的 `KDIR`）：
 
 ```bash
-# QEMU 路径，需要根据第二步安装时的路径进行更改
-QEMU_PATH="<路径>/build/qemu-system-aarch64"
+cd "$WS"
+git clone --depth=1 -b v6.18.65 https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+cd "$WS/linux"
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- defconfig
 
-# 下载 ubuntu base
-wget http://cdimage.ubuntu.com/ubuntu-base/releases/22.04/release/ubuntu-base-22.04.5-base-arm64.tar.gz
+# 没有 initramfs，VirtIO 驱动必须内建（=y）才能挂载根文件系统；
+# CONFIG_TUN 用于在 Zone 0 里创建 virtio-net 后端的 tap 设备
+./scripts/config --enable CONFIG_VIRTIO_MMIO --enable CONFIG_VIRTIO_BLK \
+    --enable CONFIG_VIRTIO_NET --enable CONFIG_VIRTIO_CONSOLE --enable CONFIG_TUN
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
 
-# 创建 rootfs，用于挂载后续的 rootfs1.img
-mkdir -p rootfs
-
-# 创建一个 1 GiB 大小的 rootfs1.img，可以通过修改 count 修改 img 大小
-dd if=/dev/zero of=rootfs1.img bs=1M count=1024 oflag=direct
-# 格式化为 ext4 文件系统
-mkfs.ext4 rootfs1.img
-
-# 挂载 rootfs1.img
-sudo mount -t ext4 rootfs1.img rootfs/
-# 将 ubuntu.tar.gz 的内容解压到 rootfs
-sudo tar -xzf ubuntu-base-22.04.5-base-arm64.tar.gz -C rootfs/
-
-# 让 rootfs 绑定和获取物理机的一些信息和硬件
-sudo cp "${QEMU_PATH}" rootfs/usr/bin/
-sudo cp /etc/resolv.conf rootfs/etc/resolv.conf
-sudo mount -t proc /proc rootfs/proc
-sudo mount -t sysfs /sys rootfs/sys
-sudo mount -o bind /dev rootfs/dev
-sudo mount -o bind /dev/pts rootfs/dev/pts
-
-# 将文件系统切换到 rootfs
-sudo chroot rootfs  # 执行该指令可能会报错，请参考下面的解决办法
-# 在 rootfs 中安装必要的软件包
-apt-get update
-apt-get install git sudo vim bash-completion \
-    kmod net-tools iputils-ping resolvconf ntpdate screen
-apt-get clean
-
-# 以下由 # 圈住的内容可做可不做
-###################
-adduser arm64
-adduser arm64 sudo
-echo "kernel-5_4" > /etc/hostname
-echo "127.0.0.1 localhost" > /etc/hosts
-echo "127.0.0.1 kernel-5_4" >> /etc/hosts
-dpkg-reconfigure resolvconf
-dpkg-reconfigure tzdata
-###################
-
-# 退出 rootfs
-exit
-
-# 卸载 rootfs
-sudo umount rootfs/proc
-sudo umount rootfs/sys
-sudo umount rootfs/dev/pts
-sudo umount rootfs/dev
-sudo umount rootfs
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image modules_prepare -j"$(nproc)"
 ```
 
-> 此时可以顺便创建后续要用到的 `rootfs2.img`，其大小应适当减少，以便放入 `rootfs1.img` 中。
-> ```bash
-> # QEMU 路径，需要根据第二步安装时的路径进行更改
-> QEMU_PATH="<路径>/build/qemu-system-aarch64"
->
-> # 创建 rootfs2.img，其大小适当减少到 256 MiB
-> dd if=/dev/zero of=rootfs2.img bs=1M count=256 oflag=direct
-> mkfs.ext4 rootfs2.img
-> sudo mount -t ext4 rootfs2.img rootfs/
-> sudo tar -xzf ubuntu-base-22.04.5-base-arm64.tar.gz -C rootfs/
-> sudo cp "${QEMU_PATH}" rootfs/usr/bin/
-> sudo cp /etc/resolv.conf rootfs/etc/resolv.conf
-> sudo mount -t proc /proc rootfs/proc
-> sudo mount -t sysfs /sys rootfs/sys
-> sudo mount -o bind /dev rootfs/dev
-> sudo mount -o bind /dev/pts rootfs/dev/pts
-> sudo umount rootfs/proc
-> sudo umount rootfs/sys
-> sudo umount rootfs/dev/pts
-> sudo umount rootfs/dev
-> sudo umount rootfs
-> ```
-
-最后卸载挂载，完成根文件系统的制作。
-
-> 执行 `sudo chroot rootfs` 时，如果报错 `chroot: failed to run command '/bin/bash': Exec format error`，可以执行指令：
->
-> ```bash
-> sudo apt-get install qemu-user-static
-> sudo update-binfmts --enable qemu-aarch64
-> ```
-
-## 五、Rust 环境配置
-
-请参考 [Rust 语言圣经](https://course.rs/first-try/intro.html)。
-
-## 六、编译和运行 hvisor
-
-首先将 [hvisor 代码仓库](https://github.com/syswonder/hvisor) 拉到本地，并切换到 dev 分支。
-
-运行前需要准备好 hvisor 的平台配置文件，具体准备工作包括根文件系统、Linux 内核镜像以及编译对应的设备树文件，现 hvisor 各平台配置文件在仓库的 `platform/<架构>/<平台名>/` 路径下，例如本教程将采用的配置文件位于 `platform/aarch64/qemu-gicv3/` 路径下。
+再编译设备树、`hvisor.ko` 和管理工具 `hvisor`：
 
 ```bash
-# 复制根文件系统 rootfs1.ext4
-ROOTFS1_PATH="<路径>/rootfs1.img"
-mkdir -p platform/aarch64/qemu-gicv3/image/virtdisk
-cp "${ROOTFS1_PATH}" platform/aarch64/qemu-gicv3/image/virtdisk/rootfs1.ext4
-```
-
-```bash
-# 复制 Linux 内核镜像
-KERNEL_PATH="<路径>/Image"
-mkdir -p platform/aarch64/qemu-gicv3/image/kernel
-cp "${KERNEL_PATH}" platform/aarch64/qemu-gicv3/image/kernel/Image
-```
-
-```bash
-# 编译设备树
+cd "$WS/hvisor"
 make BID=aarch64/qemu-gicv3 dtb
+make -C hvisor-tool/driver ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KDIR="$WS/linux"
+make -C hvisor-tool/tools ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOG=LOG_INFO
 ```
 
-> 其实建议采用硬链接的方式，以便减轻磁盘空间的占用和方便根文件系统修改时同步。
+## 三、制作根文件系统
 
-之后在 hvisor 目录下，执行相应命令即可启动 hvisor。
+用 `mmdebstrap` 生成一份带 `systemd` 的 Debian 13 最小根文件系统。
+
+> `ubuntu-base` 这类最小 rootfs 不含 `systemd`（没有 `/sbin/init`，也没有 `/lib/systemd/`），直接当根会以 `No working init found` 启动失败。
 
 ```bash
+cd "$WS"
+sudo apt install -y mmdebstrap debian-archive-keyring
+
+# 国际网络可去掉最后的镜像站参数，默认走 deb.debian.org
+sudo mmdebstrap --architectures=arm64 --variant=minbase \
+    --include="systemd-sysv,udev,kmod,dbus,iproute2,iputils-ping,procps,tio,busybox-static" \
+    trixie rootfs https://mirrors.tuna.tsinghua.edu.cn/debian
+```
+
+`systemd` 会根据内核命令行的 `console=` 自动生成对应的 getty，但默认会停在 `login:` 等你输入用户名和密码。写两个自动登录的 drop-in：
+
+```bash
+for tty in ttyAMA0 hvc0; do
+  sudo mkdir -p "rootfs/etc/systemd/system/serial-getty@${tty}.service.d"
+  sudo tee "rootfs/etc/systemd/system/serial-getty@${tty}.service.d/autologin.conf" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin root --noclear %I $TERM
+EOF
+done
+
+# root 默认锁定，清空密码
+sudo sed -i 's/^root:[^:]*:/root::/' rootfs/etc/shadow
+```
+
+> `ttyAMA0` 给 Zone 0，`hvc0` 给 Zone 1 的 VirtIO 控制台；两个 Zone 共用同一个镜像。
+
+把 Zone 1 的启动资产放进 `/root`，然后用 `mke2fs -d` 直接打包成 ext4（无需 `mount`）：
+
+```bash
+sudo mkdir -p rootfs/root
+sudo cp linux/arch/arm64/boot/Image \
+        hvisor/platform/aarch64/qemu-gicv3/image/dts/zone1-linux.dtb \
+        hvisor/platform/aarch64/qemu-gicv3/configs/zone1-linux.json \
+        hvisor/platform/aarch64/qemu-gicv3/configs/zone1-linux-virtio.json \
+        rootfs/root/
+
+# rootfs 里的文件属主是 root，mke2fs -d 要用 sudo 才能读全；
+# 生成后把镜像交还给当前用户，后续 debugfs / make run 都不再需要 sudo
+sudo mke2fs -t ext4 -d rootfs -L zone0_root -F rootfs1.ext4 512M
+sudo mke2fs -t ext4 -d rootfs -L zone1_root -F rootfs2.ext4 384M
+sudo chown "$(id -u):$(id -g)" rootfs1.ext4 rootfs2.ext4
+```
+
+## 四、用 debugfs 放入 `hvisor.ko` 与 `hvisor`
+
+镜像已经生成，之后修改内容不必重新打包。`debugfs -w` 可以在用户态直接读写 ext4 镜像（**注意镜像不能被 QEMU 同时占用**）：
+
+```bash
+cd "$WS"
+debugfs -w rootfs1.ext4 -R "write hvisor/hvisor-tool/driver/hvisor.ko /root/hvisor.ko"
+debugfs -w rootfs1.ext4 -R "write hvisor/hvisor-tool/tools/hvisor /root/hvisor"
+debugfs -w rootfs1.ext4 -R "sif /root/hvisor mode 0100755"
+```
+
+常用子命令：`ls -l /root` 查看、`rm /root/x` 删除、`write 本地文件 镜像内路径` 写入、`sif 路径 mode 0100755` 改权限。
+
+## 五、运行
+
+把镜像放进平台目录，然后启动：
+
+```bash
+cd "$WS/hvisor"
+mkdir -p platform/aarch64/qemu-gicv3/image/kernel \
+         platform/aarch64/qemu-gicv3/image/virtdisk
+cp "$WS/linux/arch/arm64/boot/Image" platform/aarch64/qemu-gicv3/image/kernel/
+cp "$WS/rootfs1.ext4" "$WS/rootfs2.ext4" platform/aarch64/qemu-gicv3/image/virtdisk/
+
 make BID=aarch64/qemu-gicv3 LOG=info run
 ```
 
-执行后会进入 uboot 启动界面，该界面下执行：
+> `rootfs2.ext4` 必须一起放进来：默认配置把它接成 Zone 0 的 `/dev/vdb`，作为 `virtio` 后端的块设备。缺了这个文件，`hvisor virtio add` 会报找不到 `/dev/vdb`。
 
-```
+U-Boot 停在 `=>` 后输入：
+
+```text
 bootm 0x40400000 - 0x40000000
 ```
 
-该启动命令会从物理地址 `0x40400000` 启动 hvisor，`0x40000000` 本质上已无用，但因历史原因仍然保留。hvisor 启动时，会自动启动 root linux（用于管理的 Linux），并进入 root linux 的 shell 界面，root linux 即为 zone0，承担管理工作。
+这条命令的格式是 `bootm <内核地址> <initramfs 地址> <设备树地址>`，中间的 `-` 表示没有 initramfs（用了可选章节的 initramfs 时才会换成具体地址）。
 
-> 提示缺少 `dtc` 时，可以执行指令：
->
-> ```bash
-> sudo apt install device-tree-compiler
-> ```
-
-## 七、使用 hvisor-tool 启动 zone1-linux
-
-首先完成最新版本的 hvisor-tool 的编译。具体请参考 [hvisor-tool](https://github.com/syswonder/hvisor-tool) 的 README。
+等 Zone 0 自动以 `root` 登录，在其中执行：
 
 ```bash
-# Linux 源代码路径，需要根据第三步安装时的路径进行更改
-LINUX_PATH="<路径>/linux"
-
-git clone https://github.com/syswonder/hvisor-tool.git
-cd hvisor-tool
-make all ARCH=arm64 LOG=LOG_INFO KDIR="${LINUX_PATH}"
-```
-
-> 请务必保证 hvisor 中的 root linux 镜像是由编译 hvisor-tool 时参数选项中的 Linux 源代码目录编译产生。
-
-> 请务必保证 hvisor-tool 编译时采用的 linux header 版本与 root linux 的 linux header 版本一致，否则 hvisor-tool 的 driver 可能会无法加载。
-> 可以通过使用与第三步中的 root linux 相同的交叉编译工具链进行编译，即使用第一步的交叉编译器路径进行配置。
-
-编译完成后，需要将 hvisor-tool 的可执行文件 `tools/hvisor` 和内核模块 `driver/hvisor.ko` 复制到 root linux 的根文件系统中启动 zone1 linux 的目录，例如 `/root`，再同时将 zone1 的根文件系统、内核镜像、以及编译后的设备树放在同一目录。
-
-具体的文件名需要与 hvisor-tool 配置文件（来自 hvisor 的 `platform/aarch64/qemu-gicv3/configs/zone1-linux-virtio.json` 和 `platform/aarch64/qemu-gicv3/configs/zone1-linux.json`）的内容保持一致。
-
-按照 hvisor 提供的配置文件，可执行命令如下。
-
-```bash
-# 回到创建的 root linux 根文件系统时的目录
-LINUX_PATH="<路径>/linux"
-HVISOR_PATH="<路径>/hvisor"
-HVISOR_TOOL_PATH="<路径>/hvisor-tool"
-
-# 挂载
-sudo mount -t ext4 rootfs1.img rootfs/
-
-# 复制 hvisor-tool 的 driver/hvisor.ko 和 tools/hvisor
-sudo cp "${HVISOR_TOOL_PATH}/driver/hvisor.ko" rootfs/root/
-sudo cp "${HVISOR_TOOL_PATH}/tools/hvisor" rootfs/root/
-
-# 复制 hvisor-tool 的配置文件到 root 路径下
-sudo cp "${HVISOR_PATH}/platform/aarch64/qemu-gicv3/configs/zone1-linux-virtio.json" \
-    rootfs/root/zone1-linux-virtio.json
-sudo cp "${HVISOR_PATH}/platform/aarch64/qemu-gicv3/configs/zone1-linux.json" \
-    rootfs/root/zone1-linux.json
-
-# 复制 zone1 linux 的根文件系统、内核镜像、以及编译后的设备树
-sudo cp rootfs2.img \
-    rootfs/root/rootfs2.ext4
-sudo cp "${LINUX_PATH}/arch/arm64/boot/Image" \
-    rootfs/root/Image
-sudo cp "${HVISOR_PATH}/platform/aarch64/qemu-gicv3/image/dts/zone1-linux.dtb" \
-    rootfs/root/zone1-linux.dtb
-
-# 卸载
-sudo umount rootfs
-
-# 如果之前是复制的 rootfs1.img，则还需重新复制一份，命令如下
-# 切换到 hvisor 目录
-# ROOTFS1_PATH="<路径>/rootfs1.img"
-# mkdir -p platform/aarch64/qemu-gicv3/image/virtdisk
-# cp "${ROOTFS1_PATH}" platform/aarch64/qemu-gicv3/image/virtdisk/rootfs1.ext4
-```
-
-> 如果遇到 `rootfs1.ext4` 容量不够，则可以参考 [img 扩容](https://blog.syswonder.org/#/2023/20230421_ARM64-QEMU-jailhouse?id=_2-img%e6%89%a9%e5%ae%b9) 为 `rootfs1.ext4` 扩容。
-
-之后在 QEMU 上即可通过 root linux 启动 zone1-linux。具体命令如下。
-
-```bash
-# 启动 QEMU
-make BID=aarch64/qemu-gicv3 LOG=info run
-```
-
-```
-# 启动 root linux
-bootm 0x40400000 - 0x40000000
-```
-
-```bash
-cd root
+cd /root
 insmod hvisor.ko
+
+# 创建 virtio-net 需要的 tap 设备（IP 配在 tap0 上，Zone 1 的 eth0 才能互通）
+ip tuntap add tap0 mode tap && ip link set tap0 up
+ip addr add 192.168.100.1/24 dev tap0
+
+# 空载启动守护进程，等控制套接字就绪（比 sleep 可靠）
+./hvisor virtio start > /tmp/virtio.log 2>&1 &
+until [ -S /run/hvisor-virtio.sock ]; do sleep 0.1; done
+
+./hvisor virtio add zone1-linux-virtio.json
+./hvisor zone start zone1-linux.json
+./hvisor zone list
+
+grep "char device" /tmp/virtio.log   # 守护进程为 Zone 1 分配的控制台
+```
+
+`virtio start` 会把分配到的控制台打印成 `/dev/pts/N`，用 `tio /dev/pts/N` 连进 Zone 1（`Ctrl+t` 再按 `q` 返回）。Zone 1 中可验证独立根盘与网络：
+
+```bash
+lsblk                                   # Zone 1 的 / 是独立磁盘
+ip link                                 # 确认网卡名，下面假设是 eth0
+ip addr add 192.168.100.2/24 dev eth0
+ping -c 3 192.168.100.1
+```
+
+关机与二次启动（`virtio add` 可重复执行，无需重启守护进程）：
+
+```bash
+./hvisor zone shutdown -id 1
+./hvisor virtio add zone1-linux-virtio.json
+./hvisor zone start zone1-linux.json
+```
+
+## 可选：Zone 0 用 initramfs 加载驱动后挂载 ext4 根
+
+上面把 VirtIO 驱动编成 `=y`，内核可以直接挂 `root=/dev/vda`。如果改成 `=m`（发行版内核的默认做法），就必须由 initramfs 在内核挂根之前加载模块，再 `switch_root` 到 ext4 根。**Zone 0 仍然使用 ext4 根文件系统，initramfs 只承担“加载驱动 + 挂根”这一段。**
+
+### 1. 驱动改为模块并安装
+
+```bash
+cd "$WS/linux"
+./scripts/config --module CONFIG_VIRTIO_MMIO --module CONFIG_VIRTIO_BLK \
+    --module CONFIG_VIRTIO_NET --module CONFIG_VIRTIO_CONSOLE
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image modules -j"$(nproc)"
+
+# 内核版本号用 kernelrelease 取，避免写死
+KREL=$(make -s ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- kernelrelease)
+rm -rf "$WS/initramfs" && mkdir -p "$WS/initramfs"
+make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+    modules_install INSTALL_MOD_PATH="$WS/initramfs"
+depmod -b "$WS/initramfs" "$KREL"
+```
+
+### 2. 放一个静态 busybox 和 `/init`
+
+```bash
+sudo apt install -y busybox-static
+sudo mkdir -p "$WS/initramfs/bin" "$WS/initramfs/mnt"
+sudo cp /bin/busybox "$WS/initramfs/bin/"
+
+sudo tee "$WS/initramfs/init" <<'EOF'
+#!/bin/busybox sh
+/bin/busybox --install -s /bin
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
-mkdir -p /dev/pts
-mount -t devpts devpts /dev/pts
-
-rm nohup.out
-
-# 启动 zone1-linux 的 virtio
-nohup ./hvisor virtio start zone1-linux-virtio.json &
-# 启动 zone1-linux
-./hvisor zone start zone1-linux.json && \
-cat nohup.out | grep "char device" && \
-script /dev/null
+mount -t devtmpfs devtmpfs /dev
+modprobe virtio_blk
+for i in $(seq 1 50); do [ -b /dev/vda ] && break; sleep 0.1; done
+mount -t ext4 -o rw /dev/vda /mnt
+exec switch_root /mnt /sbin/init
+EOF
+sudo chmod +x "$WS/initramfs/init"
 ```
 
-> 启动 zone1-linux 的详细步骤参看 hvisor-tool 的 README 以及 [启动示例](https://github.com/syswonder/hvisor-tool/tree/main/examples/qemu-aarch64/with_virtio_blk_console/README.md)。
+### 3. 打包 initramfs
 
-> 如果显示 virtio 出现 WARNING 或者 ERROR，可以查看 `nohup.out` 查看详细信息，或者使用 `dmesg` 命令查看内核日志。
+```bash
+cd "$WS/initramfs"
+sudo find . -print0 | cpio --null -ov --format=newc | gzip -9 > "$WS/initrd.cpio.gz"
+cp "$WS/initrd.cpio.gz" "$WS/hvisor/platform/aarch64/qemu-gicv3/image/kernel/"
+```
+
+### 4. 告诉 QEMU 和内核 initrd 在哪
+
+`platform/aarch64/qemu-gicv3/platform.mk` 加一行（`0xa2000000` 在 Zone 0 的 RAM 内、kernel `0xa0400000` 之后）：
+
+```make
+zone0_initrd := $(image_dir)/kernel/initrd.cpio.gz
+QEMU_ARGS += -device loader,file="$(zone0_initrd)",addr=0xa2000000,force-raw=on
+```
+
+`platform/aarch64/qemu-gicv3/image/dts/zone0.dts` 的 `/chosen` 加两个属性：
+
+```dts
+linux,initrd-start = <0x0 0xa2000000>;
+linux,initrd-end   = <0x0 0xa4000000>;   // 预留 32 MiB，cpio 不超过即可
+```
+
+重新 `make BID=aarch64/qemu-gicv3 dtb` 后正常 `make run`。内核会先进 initramfs、加载 `virtio_blk`、挂上 `/dev/vda`，再切到 ext4 根。验证：
+
+```bash
+lsmod | grep virtio_blk      # 应显示为模块（而非内建）
+findmnt /                    # 应显示 /dev/vda 挂载在 /
+```
+
+## 配置对照与常见问题
+
+改地址或中断时，对照下图确认三份配置是否同步：
+
+![同一资源在三份配置里的位置](./img/qemu-config-mapping.svg)
+
+- **`hvisor virtio add` 报 MMIO 冲突**：该 Zone 的设备还没被 `zone shutdown` 回收，先执行 `./hvisor zone shutdown -id 1`。
+- **Zone 1 起不来**：检查 `zone1-linux.json` 中 `interrupts` 是否为 `[75, 76, 78]`。ARM GIC 的 JSON 填全局 `INTID`，等于设备树中 SPI 编号 `+ 32`。
+- **Zone 1 没有网络**：确认 Zone 0 里 `tap0` 已创建且配了 `192.168.100.1/24`，Zone 1 里 `eth0` 配了 `192.168.100.2/24`。
+- **改了根文件系统内容**：重新执行第四节的两条 `debugfs` 命令即可，不需要重新 `mke2fs`。
